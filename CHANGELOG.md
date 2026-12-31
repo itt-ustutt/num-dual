@@ -5,6 +5,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Changed
+- Changed implementation of `hessian` for dynamic arrays to account for symmetry. [#119](https://github.com/itt-ustutt/num-dual/pull/119)
 
 ## [0.16.0] - 2026-11-17
 ### Packaging

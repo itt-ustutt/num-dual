@@ -561,16 +561,26 @@ impl Gradients for Dyn {
         let n = x.len();
         let args = A::from_inner(args);
         let mut grad = DVector::zeros(n);
-        let hessian = DMatrix::from_fn(n, n, |i, j| {
-            let mut x = x.map(HyperDual::from_re);
+        let mut hessian = DMatrix::zeros(n, n);
+        let mut x = x.map(HyperDual::from_re);
+        for i in 0..n {
             x[i].eps1 = T::one();
-            x[j].eps2 = T::one();
-            let res = g(x, &args);
+            x[i].eps2 = T::one();
+            let res = g(x.clone(), &args);
             re = res.re;
             grad[i] = res.eps1;
-            grad[j] = res.eps2;
-            res.eps1eps2
-        });
+            hessian[(i, i)] = res.eps1eps2;
+            x[i].eps2 = T::zero();
+
+            for j in i + 1..n {
+                x[j].eps2 = T::one();
+                let res = g(x.clone(), &args);
+                x[j].eps2 = T::zero();
+                hessian[(i, j)] = res.eps1eps2;
+                hessian[(j, i)] = res.eps1eps2;
+            }
+            x[i].eps1 = T::zero();
+        }
         (re, grad, hessian)
     }
 
