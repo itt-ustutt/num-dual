@@ -1,6 +1,9 @@
-use criterion::{Criterion, criterion_group, criterion_main};
+use criterion::measurement::WallTime;
+use criterion::{BenchmarkGroup, Criterion, criterion_group, criterion_main};
 use nalgebra::{DVector, SVector};
 use num_dual::*;
+use num_traits::{One, Zero};
+use std::hint::black_box;
 
 trait HelmholtzEnergy<const N: usize> {
     fn helmholtz_energy<T: DualNum<Primitive = f64>>(
@@ -63,60 +66,69 @@ fn bench<T: DualNum<Primitive = f64>>(one: T) -> T {
     hs.helmholtz_energy(temperature, volume, moles)
 }
 
+fn bench_type<T: DualNum<Primitive = f64>>(
+    group: &mut BenchmarkGroup<'_, WallTime>,
+    name: &str,
+    one: T,
+) {
+    // black_box the input, otherwise the compiler evaluates the entire
+    // function at compile time for statically sized types
+    group.bench_function(name, |b| {
+        b.iter(|| black_box(bench(black_box(one.clone()))))
+    });
+}
+
 fn criterion_benchmark(c: &mut Criterion) {
-    {
-        let mut group = c.benchmark_group("Hard sphere contribution");
-        group.bench_function("f64", |b| b.iter(|| bench(1.0)));
-        group.bench_function("Dual64", |b| b.iter(|| bench(Dual64::new(1.0, 1.0))));
-        group.bench_function("DualVec64<2>", |b| {
-            b.iter(|| {
-                bench(DualVec::new(
-                    1.0,
-                    Derivative::some(SVector::from([1.0, 1.0])),
-                ))
-            })
-        });
-        group.bench_function("DualVec64<3>", |b| {
-            b.iter(|| {
-                bench(DualVec::new(
-                    1.0,
-                    Derivative::some(SVector::from([1.0, 1.0, 1.0])),
-                ))
-            })
-        });
-        group.bench_function("DualDVec64", |b| {
-            b.iter(|| {
-                bench(DualVec::new(
-                    1.0,
-                    Derivative::some(DVector::from_element(3, 1.0)),
-                ))
-            })
-        });
-        // group.bench_function("HyperDual64", |b| b.iter(bench::<HyperDual64>));
-        // group.bench_function("HyperDualVec64<1,2>", |b| {
-        //     b.iter(bench::<HyperDualSVec64<1, 2>>)
-        // });
-        // group.bench_function("HyperDualVec64<2,2>", |b| {
-        //     b.iter(bench::<HyperDualSVec64<2, 2>>)
-        // });
-        // group.bench_function("Dual2_64", |b| b.iter(bench::<Dual2_64>));
-        // group.bench_function("Dual2Vec64<2>", |b| b.iter(bench::<Dual2SVec64<2>>));
-        // group.bench_function("Dual2Vec64<3>", |b| b.iter(bench::<Dual2SVec64<3>>));
-        group.bench_function("Dual3_64", |b| {
-            b.iter(|| bench(Dual3_64::new(1.0, 1.0, 0.0, 0.0)))
-        });
-    }
-    // let mut group = c.benchmark_group("Recursive numbers");
-    // group.bench_function("HyperDualDual64", |b| {
-    //     b.iter(bench::<HyperDual<Dual64, f64>>)
-    // });
-    // group.bench_function("Dual3Dual64", |b| b.iter(bench::<Dual3<Dual64, f64>>));
-    // group.bench_function("HyperDualDualVec64<2>", |b| {
-    //     b.iter(bench::<HyperDual<DualSVec64<2>, f64>>)
-    // });
-    // group.bench_function("Dual3DualVec64<2>", |b| {
-    //     b.iter(bench::<Dual3<DualSVec64<2>, f64>>)
-    // });
+    let mut group = c.benchmark_group("Hard sphere contribution");
+    bench_type(&mut group, "f64", 1.0);
+    bench_type(&mut group, "Dual64", Dual64::new(1.0, 1.0));
+    bench_type(
+        &mut group,
+        "DualVec64<2>",
+        DualSVec64::<2>::new(1.0, Derivative::some(SVector::from([1.0, 1.0]))),
+    );
+    bench_type(
+        &mut group,
+        "DualVec64<3>",
+        DualSVec64::<3>::new(1.0, Derivative::some(SVector::from([1.0, 1.0, 1.0]))),
+    );
+    bench_type(
+        &mut group,
+        "DualDVec64",
+        DualDVec64::new(1.0, Derivative::some(DVector::from_element(3, 1.0))),
+    );
+    bench_type(&mut group, "Dual2_64", Dual2_64::new(1.0, 1.0, 0.0));
+    bench_type(
+        &mut group,
+        "HyperDual64",
+        HyperDual64::new(1.0, 1.0, 1.0, 0.0),
+    );
+    bench_type(
+        &mut group,
+        "HyperDualVec64<2,2>",
+        HyperDualSVec64::<2, 2>::new(
+            1.0,
+            Derivative::some(SVector::from([1.0, 1.0])),
+            Derivative::some(SVector::from([1.0, 1.0]).transpose()),
+            Derivative::none(),
+        ),
+    );
+    bench_type(&mut group, "Dual3_64", Dual3_64::new(1.0, 1.0, 0.0, 0.0));
+    group.finish();
+
+    let mut group = c.benchmark_group("Recursive numbers");
+    let d = Dual64::new(1.0, 1.0);
+    bench_type(
+        &mut group,
+        "HyperDual<Dual64>",
+        HyperDual::new(d, Dual64::one(), Dual64::one(), Dual64::zero()),
+    );
+    bench_type(
+        &mut group,
+        "Dual3<Dual64>",
+        Dual3::new(d, Dual64::one(), Dual64::zero(), Dual64::zero()),
+    );
+    group.finish();
 }
 
 criterion_group!(benches, criterion_benchmark);
